@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电信收费管理系统</title>
+    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css">
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap-icons/1.10.5/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .sidebar {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px 0;
+        }
+        .sidebar h2 {
+            color: white;
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+        .sidebar .nav-link {
+            color: rgba(255, 255, 255, 0.85);
+            padding: 12px 20px;
+            margin: 5px 10px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+        .sidebar .nav-link:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            transform: translateX(5px);
+        }
+        .sidebar .nav-link.active {
+            background: white;
+            color: #667eea;
+            font-weight: 600;
+        }
+        .sidebar .nav-link i {
+            margin-right: 10px;
+        }
+        .main-content {
+            padding: 0;
+        }
+        .navbar {
+            background: white;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+        }
+        .page-transition {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-3 sidebar">
+                <h2 class="text-center mb-4">电信收费系统</h2>
+                <ul class="nav flex-column" id="menuList">
+                </ul>
+            </div>
+
+            <div class="col-md-9 main-content">
+                <nav class="navbar navbar-expand-lg navbar-light">
+                    <div class="container-fluid">
+                        <h1 class="navbar-brand" id="pageTitle">客户管理</h1>
+                        <div class="d-flex align-items-center">
+                            <span class="text-muted me-3" id="welcomeMessage"></span>
+                            <button class="btn btn-outline-danger btn-sm" onclick="logout()">
+                                <i class="bi bi-box-arrow-right"></i> 退出
+                            </button>
+                        </div>
+                    </div>
+                </nav>
+
+                <div id="message" class="mt-3"></div>
+
+                <div id="contentArea" class="page-transition">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+        <div class="spinner-border text-primary loading-spinner" role="status">
+            <span class="visually-hidden">加载中...</span>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script src="js/script.js"></script>
+    <script src="js/router.js"></script>
+    <script src="js/modules/customers.js"></script>
+    <script src="js/modules/packages.js"></script>
+    <script src="js/modules/bills.js"></script>
+    <script src="js/modules/payments.js"></script>
+    <script src="js/modules/reports.js"></script>
+    <script src="js/modules/staff.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (!isLoggedIn()) {
+                window.location.href = 'index.html';
+                return;
+            }
+            
+            initApp();
+        });
+
+        function initApp() {
+            Router.initRoutes();
+            generateMenu();
+            showWelcomeMessage();
+            loadDefaultPage();
+        }
+
+        function showWelcomeMessage() {
+            const user = getCurrentUser();
+            document.getElementById('welcomeMessage').textContent = 
+                `欢迎，${user.real_name}（${user.role_name}）`;
+        }
+
+        function showLoading() {
+            document.getElementById('loadingOverlay').style.display = 'flex';
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+
+        function logout() {
+            clearUserInfo();
+            window.location.href = 'index.html';
+        }
+    </script>
+</body>
+</html>
