@@ -1,161 +1,170 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>电信收费管理系统</title>
-    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css">
-    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap-icons/1.10.5/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css">
-    <style>
-        .sidebar {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 20px 0;
-        }
-        .sidebar h2 {
-            color: white;
-            font-size: 1.5rem;
-            font-weight: 600;
-        }
-        .sidebar .nav-link {
-            color: rgba(255, 255, 255, 0.85);
-            padding: 12px 20px;
-            margin: 5px 10px;
-            border-radius: 8px;
-            transition: all 0.3s ease;
-        }
-        .sidebar .nav-link:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: white;
-            transform: translateX(5px);
-        }
-        .sidebar .nav-link.active {
-            background: white;
-            color: #667eea;
-            font-weight: 600;
-        }
-        .sidebar .nav-link i {
-            margin-right: 10px;
-        }
-        .main-content {
-            padding: 0;
-        }
-        .navbar {
-            background: white;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-        }
-        .loading-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(255, 255, 255, 0.9);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 9999;
-        }
-        .loading-spinner {
-            width: 50px;
-            height: 50px;
-        }
-        .page-transition {
-            animation: fadeIn 0.3s ease-in-out;
-        }
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(10px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>电信收费管理系统</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-plus@2.4.4/dist/index.css">
+  <link rel="stylesheet" href="css/design-tokens.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="container-fluid">
-        <div class="row">
-            <div class="col-md-3 sidebar">
-                <h2 class="text-center mb-4">电信收费系统</h2>
-                <ul class="nav flex-column" id="menuList">
-                </ul>
-            </div>
+  <div id="system-loading" class="sys-loading-wrapper">
+    <div class="sys-loading-spinner"></div>
+    <div class="sys-loading-text">资源与组件加载中...</div>
+  </div>
 
-            <div class="col-md-9 main-content">
-                <nav class="navbar navbar-expand-lg navbar-light">
-                    <div class="container-fluid">
-                        <h1 class="navbar-brand" id="pageTitle">客户管理</h1>
-                        <div class="d-flex align-items-center">
-                            <span class="text-muted me-3" id="welcomeMessage"></span>
-                            <button class="btn btn-outline-danger btn-sm" onclick="logout()">
-                                <i class="bi bi-box-arrow-right"></i> 退出
-                            </button>
-                        </div>
-                    </div>
-                </nav>
-
-                <div id="message" class="mt-3"></div>
-
-                <div id="contentArea" class="page-transition">
-                </div>
-            </div>
+  <div id="app" style="display: none;">
+    <el-container class="admin-layout">
+      <!-- 侧边栏 -->
+      <el-aside :width="isCollapsed ? '64px' : '220px'" class="layout-sidebar">
+        <div class="sidebar-brand">
+          <el-icon class="brand-icon"><Cellphone /></el-icon>
+          <span v-show="!isCollapsed">电信收费系统</span>
         </div>
-    </div>
+        <el-menu
+          :default-active="activeRoute"
+          :collapse="isCollapsed"
+          background-color="#1d2b3a"
+          text-color="rgba(255,255,255,.65)"
+          active-text-color="#165DFF"
+          @select="navigateTo"
+        >
+          <el-menu-item v-for="m in menuItems" :key="m.route" :index="m.route">
+            <el-icon><component :is="m.icon" /></el-icon>
+            <template #title>{{ m.name }}</template>
+          </el-menu-item>
+        </el-menu>
+      </el-aside>
 
-    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
-        <div class="spinner-border text-primary loading-spinner" role="status">
-            <span class="visually-hidden">加载中...</span>
-        </div>
-    </div>
+      <el-container>
+        <!-- 顶栏 -->
+        <el-header class="layout-header">
+          <div class="header-left">
+            <el-icon class="collapse-btn" @click="isCollapsed = !isCollapsed">
+              <Fold v-if="!isCollapsed" /><Expand v-else />
+            </el-icon>
+            <span class="page-title">{{ pageTitle }}</span>
+          </div>
+          <div class="header-right">
+            <span class="welcome-text">欢迎，{{ user.real_name }}（{{ user.role_name }}）</span>
+            <el-button type="danger" text @click="handleLogout">
+              <el-icon><SwitchButton /></el-icon>退出
+            </el-button>
+          </div>
+        </el-header>
 
-    <script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
-    <script src="js/script.js"></script>
-    <script src="js/router.js"></script>
-    <script src="js/modules/customers.js"></script>
-    <script src="js/modules/packages.js"></script>
-    <script src="js/modules/bills.js"></script>
-    <script src="js/modules/payments.js"></script>
-    <script src="js/modules/reports.js"></script>
-    <script src="js/modules/staff.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            if (!isLoggedIn()) {
-                window.location.href = 'index.html';
-                return;
-            }
-            
-            initApp();
-        });
+        <!-- 内容区 -->
+        <el-main class="layout-main">
+          <keep-alive>
+            <component :is="currentView" :key="activeRoute" />
+          </keep-alive>
+        </el-main>
+      </el-container>
+    </el-container>
+  </div>
 
-        function initApp() {
-            Router.initRoutes();
-            generateMenu();
-            showWelcomeMessage();
-            loadDefaultPage();
+<!-- CDN 替换为 jsdelivr 镜像 -->
+<script src="https://cdn.jsdelivr.net/npm/vue@3.3.13/dist/vue.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.4.4/dist/index.full.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.4.4/dist/index.css">
+<script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+<!--<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>-->
+  
+<!-- 应用脚本（按序加载） -->
+  <script src="js/script.js"></script>
+  <script src="js/modules/bills.js"></script>
+  <script src="js/modules/payments.js"></script>
+  <script src="js/modules/customers.js"></script>
+  <script src="js/modules/packages.js"></script>
+  <script src="js/modules/reports.js"></script>
+  <script src="js/modules/staff.js"></script>
+
+  <script>
+    const { createApp, ref, shallowRef, computed, onMounted, markRaw } = Vue
+
+    // 菜单配置
+    const MENU_MAP = {
+      '超级管理员': [
+        { name: '客户管理', route: 'customers', icon: 'User' },
+        { name: '套餐管理', route: 'packages',  icon: 'Box' },
+        { name: '账单管理', route: 'bills',      icon: 'Document' },
+        { name: '缴费管理', route: 'payments',   icon: 'CreditCard' },
+        { name: '统计报表', route: 'reports',     icon: 'DataAnalysis' },
+        { name: '业务员管理', route: 'staff',     icon: 'Avatar' }
+      ],
+      '业务员': [
+        { name: '客户管理', route: 'customers', icon: 'User' },
+        { name: '套餐管理', route: 'packages',  icon: 'Box' },
+        { name: '账单管理', route: 'bills',      icon: 'Document' },
+        { name: '缴费管理', route: 'payments',   icon: 'CreditCard' }
+      ],
+      '普通用户': [
+        { name: '我的账单', route: 'bills',    icon: 'Document' },
+        { name: '缴费记录', route: 'payments', icon: 'CreditCard' }
+      ]
+    }
+
+    // 路由标题
+    const TITLE_MAP = {
+      customers: '客户管理', packages: '套餐管理',
+      bills: '账单管理', payments: '缴费管理',
+      reports: '统计报表', staff: '业务员管理'
+    }
+
+    const app = createApp({
+      setup() {
+        const user = ref(getCurrentUser())
+
+        if (!user.value) { window.location.href = 'index.html'; return {} }
+
+        const isCollapsed = ref(false)
+        const activeRoute = ref('')
+        const currentView = shallowRef(null)
+        const menuItems = computed(() => MENU_MAP[user.value.role_name] || [])
+        const pageTitle = computed(() => TITLE_MAP[activeRoute.value] || '')
+
+        function navigateTo(route) {
+          activeRoute.value = route
+          const comp = window.ModuleRegistry && window.ModuleRegistry[route]
+          currentView.value = comp ? markRaw(comp) : null
         }
 
-        function showWelcomeMessage() {
-            const user = getCurrentUser();
-            document.getElementById('welcomeMessage').textContent = 
-                `欢迎，${user.real_name}（${user.role_name}）`;
+        function handleLogout() {
+          ElementPlus.ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+            type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消'
+          }).then(() => {
+            clearUserInfo()
+            window.location.href = 'index.html'
+          }).catch(() => {})
         }
 
-        function showLoading() {
-            document.getElementById('loadingOverlay').style.display = 'flex';
-        }
+        onMounted(() => {
+          const defaultRoute = user.value.role_name === '普通用户' ? 'bills' : 'customers'
+          navigateTo(defaultRoute)
+        })
 
-        function hideLoading() {
-            document.getElementById('loadingOverlay').style.display = 'none';
-        }
+        return { user, isCollapsed, activeRoute, currentView, menuItems, pageTitle, navigateTo, handleLogout }
+      }
+    })
 
-        function logout() {
-            clearUserInfo();
-            window.location.href = 'index.html';
-        }
-    </script>
+    app.use(ElementPlus)
+    for (const [k, c] of Object.entries(ElementPlusIconsVue)) app.component(k, c)
+
+    // 注册业务模块组件
+    if (window.ModuleRegistry) {
+      for (const [name, comp] of Object.entries(window.ModuleRegistry)) {
+        app.component('view-' + name, comp)
+      }
+    }
+
+    app.mount('#app')
+
+    // 组件和路由解析完成，一并展示系统主界面
+    setTimeout(() => {
+      document.getElementById('system-loading')?.remove()
+      document.getElementById('app').style.display = 'block'
+    }, 100) // 给予组件微小的渲染落盘时间
+  </script>
 </body>
 </html>

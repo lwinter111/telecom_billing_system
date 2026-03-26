@@ -1,222 +1,193 @@
-const PaymentsModule = {
-    currentPage: 1,
-    perPage: 10,
-    totalPages: 1,
-    totalPayments: 0,
-    currentBillId: null,
-    currentAmount: null,
+// 缴费管理 - Vue 3 组件
+;(function () {
+  const { ref, reactive, onMounted } = Vue
 
-    init() {
-        this.render();
-        this.bindEvents();
-    },
+  const PaymentsView = {
+    name: 'PaymentsView',
+    setup() {
+      const user = getCurrentUser()
+      const isNormal = user.role_name === '普通用户'
 
-    render() {
-        const contentArea = document.getElementById('contentArea');
-        const pageTitle = document.getElementById('pageTitle');
-        const user = getCurrentUser();
-        
-        pageTitle.textContent = user.role_name === '普通用户' ? '缴费记录' : '缴费管理';
-        
-        contentArea.innerHTML = `
-            <div class="card mt-3">
-                <div class="card-header">
-                    <h3 class="mb-0">缴费列表</h3>
-                </div>
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover">
-                            <thead>
-                                <tr>
-                                    <th>缴费ID</th>
-                                    <th>客户ID</th>
-                                    <th>客户姓名</th>
-                                    <th>账单ID</th>
-                                    <th>缴费金额</th>
-                                    <th>缴费方式</th>
-                                    <th>缴费时间</th>
-                                </tr>
-                            </thead>
-                            <tbody id="paymentTableBody">
-                            </tbody>
-                        </table>
-                    </div>
+      const loading = ref(true)
+      const tableData = ref([])
+      const total = ref(0)
+      const query = reactive({ page: 1, size: 10 })
 
-                    <nav id="pagination">
-                        <ul class="pagination justify-content-center mt-3">
-                            <li class="page-item" id="prevPageItem">
-                                <a class="page-link" href="#" onclick="PaymentsModule.goToPreviousPage()">
-                                    <span aria-hidden="true">&laquo;</span>
-                                </a>
-                            </li>
-                            <li id="pageInfo" class="page-item disabled"><a class="page-link" href="#">第 1 页，共 1 页</a></li>
-                            <li class="page-item" id="nextPageItem">
-                                <a class="page-link" href="#" onclick="PaymentsModule.goToNextPage()">
-                                    <span aria-hidden="true">&raquo;</span>
-                                </a>
-                            </li>
-                        </ul>
-                    </nav>
-                </div>
-            </div>
+      // 缴费弹窗
+      const dialogVisible = ref(false)
+      const payLoading = ref(false)
+      const formRef = ref(null)
+      const form = reactive({ billId: '', totalAmount: 0, amount: 0, method: '微信' })
+      const rules = {
+        billId: [{ required: true, message: '请输入账单ID', trigger: 'blur' }],
+        amount: [
+          { required: true, message: '请输入缴费金额', trigger: 'blur' },
+          { type: 'number', min: 0.01, message: '金额须大于0', trigger: 'blur' }
+        ],
+        method: [{ required: true, message: '请选择缴费方式', trigger: 'change' }]
+      }
 
-            <div class="modal fade" id="paymentModal" tabindex="-1">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title">缴费</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="paymentForm">
-                                <input type="hidden" id="paymentBillId" name="billId">
-                                <div class="mb-3">
-                                    <label class="form-label">账单ID</label>
-                                    <input type="text" class="form-control" id="displayBillId" readonly>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">应缴金额</label>
-                                    <input type="text" class="form-control" id="displayAmount" readonly>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">缴费金额</label>
-                                    <input type="number" class="form-control" id="paymentAmount" name="amount" step="0.01" min="0.01" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">缴费方式</label>
-                                    <select class="form-select" id="paymentMethod" name="paymentMethod" required>
-                                        <option value="现金">现金</option>
-                                        <option value="微信">微信</option>
-                                        <option value="支付宝">支付宝</option>
-                                        <option value="银行卡">银行卡</option>
-                                    </select>
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" onclick="PaymentsModule.submitPayment()">确认缴费</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        this.loadData();
-    },
-
-    bindEvents() {
-    },
-
-    async loadData() {
+      async function loadData() {
+        loading.value = true
         try {
-            showLoading();
-            const user = getCurrentUser();
-            let result;
-            
-            result = await getAllPayments(this.currentPage, this.perPage);
-            
-            this.totalPayments = result.total;
-            this.totalPages = result.total_pages;
-            
-            this.renderTable(result.data);
-            this.updatePagination();
-        } catch (error) {
-            showMessage('message', `加载缴费记录失败: ${error.message}`, 'danger');
+          const res = await getAllPayments(query.page, query.size)
+          tableData.value = res.data || []
+          total.value = res.total || 0
+        } catch (e) {
+          ElementPlus.ElMessage.error('加载缴费记录失败：' + e.message)
         } finally {
-            hideLoading();
+          loading.value = false
         }
-    },
+      }
 
-    renderTable(payments) {
-        const tbody = document.getElementById('paymentTableBody');
-        tbody.innerHTML = '';
-        const fragment = document.createDocumentFragment();
+      function onPageChange(p) { query.page = p; loadData() }
+      function onSizeChange(s) { query.size = s; query.page = 1; loadData() }
 
-        const paymentsArray = Array.isArray(payments) ? payments : [];
+      function openPayDialog() {
+        Object.assign(form, { billId: '', totalAmount: 0, amount: 0, method: '微信' })
+        dialogVisible.value = true
+      }
 
-        paymentsArray.forEach(payment => {
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td>${payment.PaymentID}</td>
-                <td>${payment.CustomerID}</td>
-                <td>${payment.CustomerName || '-'}</td>
-                <td>${payment.BillID}</td>
-                <td>${formatCurrency(payment.PaymentAmount)}</td>
-                <td>${payment.PaymentMethod || '-'}</td>
-                <td>${formatDate(payment.PaymentDate)}</td>
-            `;
-            fragment.appendChild(row);
-        });
+      // 从外部（账单页）传入缴费信息
+      function setPaymentInfo(billId, amount) {
+        form.billId = billId
+        form.totalAmount = amount
+        form.amount = amount
+        form.method = '微信'
+        dialogVisible.value = true
+      }
+      // 暴露到全局供跨模块调用
+      window._paymentBridge = { setPaymentInfo }
 
-        tbody.appendChild(fragment);
-    },
-
-    updatePagination() {
-        const pageInfo = document.getElementById('pageInfo');
-        if (pageInfo) {
-            pageInfo.innerHTML = `<a class="page-link" href="#">第 ${this.currentPage} 页，共 ${this.totalPages} 页 (${this.totalPayments} 条记录)</a>`;
-        }
-        
-        const prevPageItem = document.getElementById('prevPageItem');
-        if (prevPageItem) {
-            prevPageItem.classList.toggle('disabled', this.currentPage === 1);
-        }
-        
-        const nextPageItem = document.getElementById('nextPageItem');
-        if (nextPageItem) {
-            nextPageItem.classList.toggle('disabled', this.currentPage === this.totalPages);
-        }
-    },
-
-    goToPreviousPage() {
-        if (this.currentPage > 1) {
-            this.currentPage--;
-            this.loadData();
-        }
-    },
-
-    goToNextPage() {
-        if (this.currentPage < this.totalPages) {
-            this.currentPage++;
-            this.loadData();
-        }
-    },
-
-    setPaymentInfo(billId, amount) {
-        this.currentBillId = billId;
-        this.currentAmount = amount;
-        
-        document.getElementById('paymentBillId').value = billId;
-        document.getElementById('displayBillId').value = billId;
-        document.getElementById('displayAmount').value = formatCurrency(amount);
-        document.getElementById('paymentAmount').value = amount;
-        
-        const modal = new bootstrap.Modal(document.getElementById('paymentModal'));
-        modal.show();
-    },
-
-    async submitPayment() {
-        const form = document.getElementById('paymentForm');
-        const formData = new FormData(form);
-        
-        const paymentData = {
-            BillID: parseInt(formData.get('billId')),
-            PaymentAmount: parseFloat(formData.get('amount')),
-            PaymentMethod: formData.get('paymentMethod')
-        };
+      async function submitPayment() {
+        try { await formRef.value.validate() } catch { return }
 
         try {
-            await processPayment(paymentData);
-            showMessage('message', '缴费成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('paymentModal'));
-            modal.hide();
-            form.reset();
-        } catch (error) {
-            showMessage('message', `缴费失败: ${error.message}`, 'danger');
-        }
-    }
-};
+          await ElementPlus.ElMessageBox.confirm(
+            `确认缴费 ${fmtMoney(form.amount)}？`, '缴费确认',
+            { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+          )
+        } catch { return }
 
-Router.register('payments', () => PaymentsModule.init());
+        payLoading.value = true
+        try {
+          await processPayment({
+            BillID: parseInt(form.billId),
+            PaymentAmount: form.amount,
+            PaymentMethod: form.method
+          })
+          ElementPlus.ElMessage.success('缴费成功')
+          dialogVisible.value = false
+          loadData()
+        } catch (e) {
+          ElementPlus.ElMessage.error('缴费失败：' + e.message)
+        } finally {
+          payLoading.value = false
+        }
+      }
+
+      function handleExport() {
+        const cols = [
+          { prop: 'PaymentID', label: '缴费ID' },
+          { prop: 'CustomerID', label: '客户ID' },
+          { prop: 'CustomerName', label: '客户姓名' },
+          { prop: 'BillID', label: '账单ID' },
+          { prop: 'PaymentAmount', label: '缴费金额', formatter: v => fmtMoney(v) },
+          { prop: 'PaymentMethod', label: '缴费方式' },
+          { prop: 'PaymentDate', label: '缴费时间', formatter: v => fmtDate(v) }
+        ]
+        exportTableToExcel(tableData.value, cols, '缴费记录.xlsx')
+        ElementPlus.ElMessage.success('导出成功')
+      }
+
+      onMounted(loadData)
+
+      return {
+        isNormal, loading, tableData, total, query,
+        dialogVisible, payLoading, formRef, form, rules,
+        loadData, onPageChange, onSizeChange,
+        openPayDialog, submitPayment, handleExport,
+        fmtMoney, fmtDate
+      }
+    },
+    template: `
+<div class="page-container">
+  <el-card shadow="never" class="table-card">
+    <template #header>
+      <div class="card-header">
+        <span class="card-title">{{ isNormal ? '我的缴费记录' : '缴费管理' }}</span>
+        <div>
+          <el-button v-if="!isNormal" type="primary" @click="openPayDialog">
+            <el-icon><Plus /></el-icon>新建缴费
+          </el-button>
+          <el-button type="success" plain @click="handleExport">
+            <el-icon><Download /></el-icon>导出
+          </el-button>
+        </div>
+      </div>
+    </template>
+
+    <el-table :data="tableData" v-loading="loading" stripe highlight-current-row
+      :header-cell-style="{ background:'#f5f7fa', color:'#303133', fontWeight:600 }"
+      empty-text="暂无缴费记录" style="width:100%">
+      <el-table-column prop="PaymentID" label="缴费ID" width="80" />
+      <el-table-column prop="CustomerID" label="客户ID" width="80" />
+      <el-table-column prop="CustomerName" label="客户姓名" min-width="100" show-overflow-tooltip />
+      <el-table-column prop="BillID" label="账单ID" width="80" />
+      <el-table-column label="缴费金额" width="110" align="right">
+        <template #default="{ row }">
+          <span class="amount-primary">{{ fmtMoney(row.PaymentAmount) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="PaymentMethod" label="缴费方式" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag effect="plain" size="small">{{ row.PaymentMethod || '-' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="缴费时间" width="120">
+        <template #default="{ row }">{{ fmtDate(row.PaymentDate) }}</template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-wrapper">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="onPageChange"
+        @size-change="onSizeChange"
+      />
+    </div>
+  </el-card>
+
+  <!-- 缴费弹窗 -->
+  <el-dialog v-model="dialogVisible" title="缴费" width="440px" destroy-on-close>
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form-item label="账单ID" prop="billId">
+        <el-input v-model="form.billId" placeholder="请输入要缴费的账单ID" />
+      </el-form-item>
+      <el-form-item label="缴费金额" prop="amount">
+        <el-input-number v-model="form.amount" :min="0.01" :precision="2" :step="10" style="width:100%" />
+      </el-form-item>
+      <el-form-item label="缴费方式" prop="method">
+        <el-select v-model="form.method" style="width:100%">
+          <el-option label="微信" value="微信" />
+          <el-option label="支付宝" value="支付宝" />
+          <el-option label="现金" value="现金" />
+          <el-option label="银行卡" value="银行卡" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="dialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="payLoading" @click="submitPayment">确认缴费</el-button>
+    </template>
+  </el-dialog>
+</div>
+    `
+  }
+
+  window.ModuleRegistry.payments = PaymentsView
+})()

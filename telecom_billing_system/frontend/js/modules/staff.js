@@ -1,357 +1,124 @@
-const StaffModule = {
-    currentPage: 1,
-    perPage: 10,
-    totalPages: 1,
+// 业务员管理 - Vue 3 组件
+;(function () {
+  const { ref, reactive, onMounted } = Vue
 
-    init() {
-        this.loadData();
-    },
+  window.ModuleRegistry.staff = {
+    name: 'StaffView',
+    setup() {
+      const loading = ref(true)
+      const tableData = ref([])
+      const total = ref(0)
+      const query = reactive({ page: 1, size: 10 })
 
-    async loadData() {
+      const dialogVisible = ref(false)
+      const dialogTitle = ref('添加业务员')
+      const isEdit = ref(false)
+      const submitLoading = ref(false)
+      const formRef = ref(null)
+      const form = reactive({ UserID: null, Username: '', Password: '', RealName: '', Status: 1 })
+      const rules = {
+        Username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+        RealName: [{ required: true, message: '请输入真实姓名', trigger: 'blur' }],
+        Password: [{ min: 6, message: '密码至少6位', trigger: 'blur' }]
+      }
+
+      async function loadData() {
+        loading.value = true
         try {
-            showLoading();
-            const response = await getStaff(this.currentPage, this.perPage);
-            this.totalPages = response.total_pages;
-            this.renderTable(response.data);
-            this.updatePagination();
-        } catch (error) {
-            showMessage('message', `加载业务员列表失败: ${error.message}`, 'danger');
-        } finally {
-            hideLoading();
-        }
-    },
+          const res = await getStaff(query.page, query.size)
+          tableData.value = res.data || []
+          total.value = res.total || 0
+        } catch (e) { ElementPlus.ElMessage.error('加载失败：' + e.message) }
+        finally { loading.value = false }
+      }
 
-    renderTable(staff) {
-        const tbody = document.getElementById('staffTableBody');
-        tbody.innerHTML = '';
-        const fragment = document.createDocumentFragment();
+      function onPageChange(p) { query.page = p; loadData() }
+      function onSizeChange(s) { query.size = s; query.page = 1; loadData() }
 
-        staff.forEach(member => {
-            const statusText = member.Status === 1 ? '正常' : '禁用';
-            const statusClass = member.Status === 1 ? 'success' : 'danger';
+      function openAdd() {
+        isEdit.value = false; dialogTitle.value = '添加业务员'
+        Object.assign(form, { UserID: null, Username: '', Password: '', RealName: '', Status: 1 })
+        dialogVisible.value = true
+      }
 
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td>${member.UserID}</td>
-                <td>${member.Username}</td>
-                <td>${member.RealName}</td>
-                <td>${formatDate(member.CreateDate)}</td>
-                <td><span class="badge bg-${statusClass}">${statusText}</span></td>
-                <td>
-                    <button class="btn btn-sm btn-primary btn-edit" data-id="${member.UserID}">
-                        <i class="bi bi-pencil"></i> 编辑
-                    </button>
-                    <button class="btn btn-sm btn-danger btn-delete" data-id="${member.UserID}">
-                        <i class="bi bi-trash"></i> 删除
-                    </button>
-                </td>
-            `;
-            fragment.appendChild(row);
-        });
-        
-        tbody.appendChild(fragment);
+      function openEdit(row) {
+        isEdit.value = true; dialogTitle.value = '编辑业务员'
+        Object.assign(form, { UserID: row.UserID, Username: row.Username, Password: '', RealName: row.RealName, Status: row.Status })
+        dialogVisible.value = true
+      }
 
-        tbody.querySelectorAll('.btn-edit').forEach(btn => {
-            btn.addEventListener('click', () => this.edit(parseInt(btn.dataset.id)));
-        });
-
-        tbody.querySelectorAll('.btn-delete').forEach(btn => {
-            btn.addEventListener('click', () => this.deleteConfirm(parseInt(btn.dataset.id)));
-        });
-    },
-
-    updatePagination() {
-        document.getElementById('pageInfo').textContent = `第 ${this.currentPage} 页，共 ${this.totalPages} 页`;
-        
-        const prevBtn = document.getElementById('prevPageBtn');
-        const nextBtn = document.getElementById('nextPageBtn');
-        
-        prevBtn.classList.toggle('disabled', this.currentPage === 1);
-        nextBtn.classList.toggle('disabled', this.currentPage === this.totalPages);
-        
-        document.getElementById('perPageSelect').value = this.perPage;
-    },
-
-    async save() {
-        const form = document.getElementById('addStaffForm');
-        const formData = new FormData(form);
-        
-        const staffData = {
-            Username: formData.get('username'),
-            RealName: formData.get('realName'),
-            Password: formData.get('password')
-        };
-
+      async function submitForm() {
+        try { await formRef.value.validate() } catch { return }
+        submitLoading.value = true
         try {
-            await createStaff(staffData);
-            showMessage('message', '业务员添加成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('addStaffModal'));
-            modal.hide();
-            form.reset();
-        } catch (error) {
-            showMessage('message', `添加业务员失败: ${error.message}`, 'danger');
-        }
+          if (isEdit.value) {
+            const data = { Username: form.Username, RealName: form.RealName, Status: form.Status }
+            if (form.Password) data.Password = form.Password
+            await updateStaff(form.UserID, data)
+            ElementPlus.ElMessage.success('更新成功')
+          } else {
+            await createStaff({ Username: form.Username, Password: form.Password, RealName: form.RealName })
+            ElementPlus.ElMessage.success('添加成功')
+          }
+          dialogVisible.value = false; loadData()
+        } catch (e) { ElementPlus.ElMessage.error('操作失败：' + e.message) }
+        finally { submitLoading.value = false }
+      }
+
+      async function handleDelete(row) {
+        try { await ElementPlus.ElMessageBox.confirm(`确定删除业务员「${row.RealName}」？`, '提示', { type: 'warning' }) } catch { return }
+        try { await deleteStaff(row.UserID); ElementPlus.ElMessage.success('删除成功'); loadData() } catch (e) { ElementPlus.ElMessage.error('删除失败：' + e.message) }
+      }
+
+      function statusText(s) { return s === 1 ? '启用' : '禁用' }
+      function statusType(s) { return s === 1 ? 'success' : 'info' }
+
+      onMounted(loadData)
+
+      return { loading, tableData, total, query, dialogVisible, dialogTitle, isEdit, submitLoading, formRef, form, rules, loadData, onPageChange, onSizeChange, openAdd, openEdit, submitForm, handleDelete, statusText, statusType, fmtDate }
     },
-
-    async edit(id) {
-        try {
-            const staff = await getStaffMember(id);
-            
-            document.getElementById('editStaffId').value = staff.UserID;
-            document.getElementById('editUsername').value = staff.Username;
-            document.getElementById('editRealName').value = staff.RealName;
-            document.getElementById('editStatus').value = staff.Status;
-            
-            const modal = new bootstrap.Modal(document.getElementById('editStaffModal'));
-            modal.show();
-        } catch (error) {
-            showMessage('message', `获取业务员信息失败: ${error.message}`, 'danger');
-        }
-    },
-
-    async update() {
-        const form = document.getElementById('editStaffForm');
-        const formData = new FormData(form);
-        const staffId = parseInt(formData.get('staffId'));
-        
-        const staffData = {
-            Username: formData.get('username'),
-            RealName: formData.get('realName'),
-            Status: parseInt(formData.get('status'))
-        };
-
-        const password = formData.get('password');
-        if (password) {
-            staffData.Password = password;
-        }
-
-        try {
-            await updateStaff(staffId, staffData);
-            showMessage('message', '业务员更新成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('editStaffModal'));
-            modal.hide();
-        } catch (error) {
-            showMessage('message', `更新业务员失败: ${error.message}`, 'danger');
-        }
-    },
-
-    deleteConfirm(id) {
-        if (confirm('确定要删除该业务员吗？此操作不可恢复。')) {
-            this.delete(id);
-        }
-    },
-
-    async delete(id) {
-        try {
-            await deleteStaff(id);
-            showMessage('message', '业务员删除成功', 'success');
-            this.loadData();
-        } catch (error) {
-            showMessage('message', `删除业务员失败: ${error.message}`, 'danger');
-        }
-    },
-
-    search() {
-        const searchText = document.getElementById('searchInput').value;
-        const statusFilter = document.getElementById('statusFilter').value;
-        const rows = document.querySelectorAll('#staffTableBody tr');
-
-        rows.forEach(row => {
-            const cells = row.querySelectorAll('td');
-            const staffId = cells[0].textContent;
-            const username = cells[1].textContent.toLowerCase();
-            const realName = cells[2].textContent.toLowerCase();
-            const status = cells[4].querySelector('.badge').textContent;
-            
-            const matchesSearch = staffId == searchText || username.includes(searchText.toLowerCase()) || realName.includes(searchText.toLowerCase());
-            const matchesStatus = !statusFilter || (statusFilter === '1' && status === '正常') || (statusFilter === '0' && status === '禁用');
-            
-            row.style.display = matchesSearch && matchesStatus ? '' : 'none';
-        });
-    },
-
-    render() {
-        const contentArea = document.getElementById('contentArea');
-        contentArea.innerHTML = `
-            <div class="card mt-3">
-                <div class="card-header">
-                    <h3>业务员列表</h3>
-                </div>
-                <div class="card-body">
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <input type="text" class="form-control" id="searchInput" placeholder="搜索业务员用户名或姓名">
-                        </div>
-                        <div class="col-md-3">
-                            <select class="form-select" id="statusFilter">
-                                <option value="">全部状态</option>
-                                <option value="1">正常</option>
-                                <option value="0">禁用</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <button class="btn btn-primary w-100" id="searchBtn">搜索</button>
-                        </div>
-                    </div>
-
-                    <div class="row mb-3">
-                        <div class="col-md-12">
-                            <button class="btn btn-success" id="addStaffBtn">
-                                <i class="bi bi-plus-circle"></i> 添加业务员
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover">
-                            <thead>
-                                <tr>
-                                    <th>业务员ID</th>
-                                    <th>用户名</th>
-                                    <th>姓名</th>
-                                    <th>创建日期</th>
-                                    <th>状态</th>
-                                    <th>操作</th>
-                                </tr>
-                            </thead>
-                            <tbody id="staffTableBody">
-                            </tbody>
-                        </table>
-                    </div>
-                    
-                    <div class="d-flex justify-content-between align-items-center mt-3">
-                        <div class="d-flex align-items-center">
-                            <span>每页显示</span>
-                            <select class="form-select form-select-sm mx-2" id="perPageSelect" style="width: auto;">
-                                <option value="5">5</option>
-                                <option value="10" selected>10</option>
-                                <option value="20">20</option>
-                                <option value="50">50</option>
-                            </select>
-                            <span>条</span>
-                        </div>
-                        <nav aria-label="业务员列表分页">
-                            <ul class="pagination">
-                                <li class="page-item" id="prevPageBtn">
-                                    <a class="page-link" href="#" aria-label="Previous">
-                                        <span aria-hidden="true">&laquo;</span>
-                                    </a>
-                                </li>
-                                <li class="page-item" id="nextPageBtn">
-                                    <a class="page-link" href="#" aria-label="Next">
-                                        <span aria-hidden="true">&raquo;</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </nav>
-                        <span id="pageInfo">第 1 页，共 1 页</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal fade" id="addStaffModal" tabindex="-1" aria-labelledby="addStaffModalLabel" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="addStaffModalLabel">添加业务员</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="addStaffForm">
-                                <div class="mb-3">
-                                    <label for="username" class="form-label">用户名</label>
-                                    <input type="text" class="form-control" id="username" name="username" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="realName" class="form-label">姓名</label>
-                                    <input type="text" class="form-control" id="realName" name="realName" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="password" class="form-label">初始密码</label>
-                                    <input type="password" class="form-control" id="password" name="password" required>
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" id="saveStaffBtn">保存</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal fade" id="editStaffModal" tabindex="-1" aria-labelledby="editStaffModalLabel" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="editStaffModalLabel">编辑业务员</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="editStaffForm">
-                                <input type="hidden" id="editStaffId" name="staffId">
-                                <div class="mb-3">
-                                    <label for="editUsername" class="form-label">用户名</label>
-                                    <input type="text" class="form-control" id="editUsername" name="username" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="editRealName" class="form-label">姓名</label>
-                                    <input type="text" class="form-control" id="editRealName" name="realName" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="editStatus" class="form-label">状态</label>
-                                    <select class="form-select" id="editStatus" name="status" required>
-                                        <option value="1">正常</option>
-                                        <option value="0">禁用</option>
-                                    </select>
-                                </div>
-                                <div class="mb-3">
-                                    <label for="editPassword" class="form-label">密码（留空则不修改）</label>
-                                    <input type="password" class="form-control" id="editPassword" name="password">
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" id="updateStaffBtn">保存</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        document.getElementById('searchBtn').addEventListener('click', () => this.search());
-        
-        document.getElementById('addStaffBtn').addEventListener('click', () => {
-            const modal = new bootstrap.Modal(document.getElementById('addStaffModal'));
-            modal.show();
-        });
-        
-        document.getElementById('perPageSelect').addEventListener('change', (e) => {
-            this.perPage = parseInt(e.target.value);
-            this.currentPage = 1;
-            this.loadData();
-        });
-        
-        document.getElementById('prevPageBtn').addEventListener('click', (e) => {
-            e.preventDefault();
-            if (this.currentPage > 1) {
-                this.currentPage--;
-                this.loadData();
-            }
-        });
-        
-        document.getElementById('nextPageBtn').addEventListener('click', (e) => {
-            e.preventDefault();
-            if (this.currentPage < this.totalPages) {
-                this.currentPage++;
-                this.loadData();
-            }
-        });
-
-        document.getElementById('saveStaffBtn').addEventListener('click', () => this.save());
-        document.getElementById('updateStaffBtn').addEventListener('click', () => this.update());
-    }
-};
+    template: `
+<div class="page-container">
+  <el-card shadow="never" class="table-card">
+    <template #header>
+      <div class="card-header">
+        <span class="card-title">业务员列表</span>
+        <el-button type="primary" @click="openAdd"><el-icon><Plus /></el-icon>添加业务员</el-button>
+      </div>
+    </template>
+    <el-table :data="tableData" v-loading="loading" stripe highlight-current-row :header-cell-style="{background:'#f5f7fa',color:'#303133',fontWeight:600}" empty-text="暂无数据" style="width:100%">
+      <el-table-column prop="UserID" label="ID" width="65" />
+      <el-table-column prop="Username" label="用户名" width="120" />
+      <el-table-column prop="RealName" label="真实姓名" min-width="100" />
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{row}"><el-tag :type="statusType(row.Status)" size="small" effect="light">{{ statusText(row.Status) }}</el-tag></template>
+      </el-table-column>
+      <el-table-column label="创建日期" width="110"><template #default="{row}">{{ fmtDate(row.CreateDate) }}</template></el-table-column>
+      <el-table-column label="操作" width="150" fixed="right">
+        <template #default="{row}">
+          <el-button type="primary" link size="small" @click="openEdit(row)"><el-icon><Edit /></el-icon>编辑</el-button>
+          <el-button type="danger" link size="small" @click="handleDelete(row)"><el-icon><Delete /></el-icon>删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="pagination-wrapper">
+      <el-pagination v-model:current-page="query.page" v-model:page-size="query.size" :total="total" :page-sizes="[10,20,50]" layout="total,sizes,prev,pager,next,jumper" @current-change="onPageChange" @size-change="onSizeChange" />
+    </div>
+  </el-card>
+  <el-dialog v-model="dialogVisible" :title="dialogTitle" width="440px" destroy-on-close>
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
+      <el-form-item label="用户名" prop="Username"><el-input v-model="form.Username" /></el-form-item>
+      <el-form-item label="真实姓名" prop="RealName"><el-input v-model="form.RealName" /></el-form-item>
+      <el-form-item :label="isEdit?'新密码':'密码'" prop="Password"><el-input v-model="form.Password" type="password" show-password :placeholder="isEdit?'留空不修改':'至少6位'" /></el-form-item>
+      <el-form-item v-if="isEdit" label="状态">
+        <el-select v-model="form.Status" style="width:100%"><el-option label="启用" :value="1" /><el-option label="禁用" :value="0" /></el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="dialogVisible=false">取消</el-button>
+      <el-button type="primary" :loading="submitLoading" @click="submitForm">{{ isEdit?'保存':'添加' }}</el-button>
+    </template>
+  </el-dialog>
+</div>`
+  }
+})()

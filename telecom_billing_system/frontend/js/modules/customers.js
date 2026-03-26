@@ -1,487 +1,371 @@
-const CustomersModule = {
-    currentPage: 1,
-    perPage: 10,
-    totalPages: 1,
+// 客户管理 - Vue 3 组件
+;(function () {
+  const { ref, reactive, computed, onMounted } = Vue
 
-    init() {
-        this.render();
-        this.bindEvents();
-    },
+  const CustomersView = {
+    name: 'CustomersView',
+    setup() {
+      const user = getCurrentUser()
+      const canManage = user.role_name === '超级管理员' || user.role_name === '业务员'
 
-    render() {
-        const contentArea = document.getElementById('contentArea');
-        const pageTitle = document.getElementById('pageTitle');
-        pageTitle.textContent = '客户管理';
-        
-        const user = getCurrentUser();
-        const canManageCustomers = user && (user.role_name === '超级管理员' || user.role_name === '业务员');
-        
-        contentArea.innerHTML = `
-            <div class="card mt-3">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h3 class="mb-0">客户列表</h3>
-                    ${canManageCustomers ? `
-                    <button class="btn btn-primary" onclick="CustomersModule.showAddModal()">
-                        <i class="bi bi-plus"></i> 添加客户
-                    </button>
-                    ` : ''}
-                </div>
-                <div class="card-body">
-                    <div class="row mb-3">
-                        <div class="col-md-6">
-                            <input type="text" class="form-control" id="searchInput" placeholder="搜索客户姓名或手机号">
-                        </div>
-                        <div class="col-md-3">
-                            <select class="form-select" id="statusFilter">
-                                <option value="">全部状态</option>
-                                <option value="1">正常</option>
-                                <option value="2">停机</option>
-                                <option value="3">欠费</option>
-                                <option value="4">注销</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <button class="btn btn-primary w-100" onclick="CustomersModule.search()">搜索</button>
-                        </div>
-                    </div>
+      const loading = ref(true)
+      const tableData = ref([])
+      const total = ref(0)
+      const query = reactive({ page: 1, size: 10, keyword: '', status: '' })
 
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover">
-                            <thead>
-                                <tr>
-                                    <th>客户ID</th>
-                                    <th>姓名</th>
-                                    <th>身份证号</th>
-                                    <th>手机号</th>
-                                    <th>地址</th>
-                                    <th>状态</th>
-                                    <th>当前套餐</th>
-                                    <th>注册日期</th>
-                                    <th>操作</th>
-                                </tr>
-                            </thead>
-                            <tbody id="customerTableBody">
-                            </tbody>
-                        </table>
-                    </div>
+      // 新增 / 编辑弹窗
+      const dialogVisible = ref(false)
+      const dialogTitle = ref('添加客户')
+      const isEdit = ref(false)
+      const submitLoading = ref(false)
+      const formRef = ref(null)
+      const form = reactive({
+        CustomerID: null, Name: '', IDCard: '', PhoneNumber: '',
+        Address: '', Status: 1, Username: '', Password: ''
+      })
+      const rules = {
+        Name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+        IDCard: [
+          { required: true, message: '请输入身份证号', trigger: 'blur' },
+          { pattern: /^\d{17}[\dXx]$/, message: '身份证号须为18位', trigger: 'blur' }
+        ],
+        PhoneNumber: [
+          { required: true, message: '请输入手机号', trigger: 'blur' },
+          { pattern: /^1\d{10}$/, message: '请输入正确的11位手机号', trigger: 'blur' }
+        ],
+        Username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+        Password: [{ min: 6, message: '密码至少6位', trigger: 'blur' }]
+      }
 
-                    <div class="d-flex justify-content-between align-items-center mt-3">
-                        <div class="d-flex align-items-center">
-                            <span>每页显示</span>
-                            <select class="form-select form-select-sm mx-2" id="perPageSelect" style="width: auto;">
-                                <option value="5">5</option>
-                                <option value="10" selected>10</option>
-                                <option value="20">20</option>
-                                <option value="50">50</option>
-                            </select>
-                            <span>条</span>
-                        </div>
-                        <nav>
-                            <ul class="pagination">
-                                <li class="page-item" id="prevPageBtn">
-                                    <a class="page-link" href="#" onclick="CustomersModule.goToPage(${this.currentPage - 1})">
-                                        <span aria-hidden="true">&laquo;</span>
-                                    </a>
-                                </li>
-                                <li class="page-item" id="nextPageBtn">
-                                    <a class="page-link" href="#" onclick="CustomersModule.goToPage(${this.currentPage + 1})">
-                                        <span aria-hidden="true">&raquo;</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </nav>
-                        <span id="pageInfo">第 1 页，共 1 页</span>
-                    </div>
-                </div>
-            </div>
+      // 办理套餐弹窗
+      const pkgDialogVisible = ref(false)
+      const pkgLoading = ref(false)
+      const pkgList = ref([])
+      const assignForm = reactive({ customerId: null, packageId: null })
 
-            <div class="modal fade" id="addCustomerModal" tabindex="-1">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title">添加客户</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="addCustomerForm">
-                                <div class="mb-3">
-                                    <label class="form-label">姓名</label>
-                                    <input type="text" class="form-control" id="name" name="name" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">身份证号</label>
-                                    <input type="text" class="form-control" id="idCard" name="idCard" required maxlength="18">
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">手机号</label>
-                                    <input type="tel" class="form-control" id="phoneNumber" name="phoneNumber" required maxlength="11">
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">地址</label>
-                                    <textarea class="form-control" id="address" name="address" rows="3"></textarea>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">用户名</label>
-                                    <input type="text" class="form-control" id="username" name="username" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">密码</label>
-                                    <input type="password" class="form-control" id="password" name="password" required minlength="6">
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" onclick="CustomersModule.save()">保存</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
+      function statusText(s) {
+        return { 1: '正常', 2: '停机', 0: '欠费', 4: '注销' }[s] || '未知'
+      }
+      function statusType(s) {
+        return { 1: 'success', 2: 'warning', 0: 'danger', 4: 'info' }[s] || 'info'
+      }
 
-            <div class="modal fade" id="editCustomerModal" tabindex="-1">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title">编辑客户</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="editCustomerForm">
-                                <input type="hidden" id="editCustomerId" name="customerId">
-                                <div class="mb-3">
-                                    <label class="form-label">姓名</label>
-                                    <input type="text" class="form-control" id="editName" name="name" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">身份证号</label>
-                                    <input type="text" class="form-control" id="editIdCard" name="idCard" required maxlength="18" readonly>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">手机号</label>
-                                    <input type="tel" class="form-control" id="editPhoneNumber" name="phoneNumber" required maxlength="11">
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">地址</label>
-                                    <textarea class="form-control" id="editAddress" name="address" rows="3"></textarea>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">状态</label>
-                                    <select class="form-select" id="editStatus" name="status" required>
-                                        <option value="1">正常</option>
-                                        <option value="2">停机</option>
-                                        <option value="3">欠费</option>
-                                        <option value="4">注销</option>
-                                    </select>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">用户名</label>
-                                    <input type="text" class="form-control" id="editUsername" name="username" readonly>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">密码（留空不修改）</label>
-                                    <input type="password" class="form-control" id="editPassword" name="password" minlength="6">
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" onclick="CustomersModule.update()">保存修改</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal fade" id="assignPackageModal" tabindex="-1">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title">为客户办理套餐</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                        </div>
-                        <div class="modal-body">
-                            <form id="assignPackageForm">
-                                <input type="hidden" id="assignCustomerId" name="customerId">
-                                <div class="mb-3">
-                                    <label class="form-label">选择套餐</label>
-                                    <select class="form-select" id="packageSelect" name="packageId" required>
-                                    </select>
-                                </div>
-                            </form>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                            <button type="button" class="btn btn-primary" onclick="CustomersModule.assignPackage()">办理套餐</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        this.loadData();
-    },
-
-    bindEvents() {
-        document.getElementById('perPageSelect').addEventListener('change', (e) => {
-            this.perPage = parseInt(e.target.value);
-            this.currentPage = 1;
-            this.loadData();
-        });
-    },
-
-    async loadData() {
+      async function loadData() {
+        loading.value = true
         try {
-            showLoading();
-            const response = await getCustomers(this.currentPage, this.perPage);
-            const customers = response.data;
-            this.totalPages = response.total_pages;
-            
-            const customersWithPackages = customers.map(customer => ({
-                ...customer,
-                currentPackage: customer.CurrentPackageID ? {
-                    PackageID: customer.CurrentPackageID,
-                    PackageName: customer.CurrentPackageName,
-                    MonthlyFee: customer.CurrentPackageFee
-                } : null
-            }));
-            
-            this.renderTable(customersWithPackages);
-            this.updatePagination();
-        } catch (error) {
-            showMessage('message', `加载客户列表失败: ${error.message}`, 'danger');
+          const res = await getCustomers(query.page, query.size)
+          tableData.value = res.data || []
+          total.value = res.total || 0
+        } catch (e) {
+          ElementPlus.ElMessage.error('加载客户列表失败：' + e.message)
         } finally {
-            hideLoading();
+          loading.value = false
         }
-    },
+      }
 
-    renderTable(customers) {
-        const tbody = document.getElementById('customerTableBody');
-        tbody.innerHTML = '';
-        const fragment = document.createDocumentFragment();
-
-        const user = getCurrentUser();
-        const canManageCustomers = user && (user.role_name === '超级管理员' || user.role_name === '业务员');
-
-        const customersArray = Array.isArray(customers) ? customers : [];
-
-        customersArray.forEach(customer => {
-            const statusText = this.getStatusText(customer.Status);
-            const statusClass = this.getStatusClass(customer.Status);
-            const packageName = customer.currentPackage ? customer.currentPackage.PackageName : '未分配';
-
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td>${customer.CustomerID}</td>
-                <td>${customer.Name}</td>
-                <td>${customer.IDCard}</td>
-                <td>${customer.PhoneNumber}</td>
-                <td>${customer.Address || '-'}</td>
-                <td><span class="badge bg-${statusClass}">${statusText}</span></td>
-                <td>${packageName}</td>
-                <td>${formatDate(customer.RegistrationDate)}</td>
-                <td>
-                    ${canManageCustomers ? `
-                    <button class="btn btn-sm btn-primary" onclick="CustomersModule.edit(${customer.CustomerID})">
-                        <i class="bi bi-pencil"></i> 编辑
-                    </button>
-                    <button class="btn btn-sm btn-success" onclick="CustomersModule.showAssignPackageModal(${customer.CustomerID})">
-                        <i class="bi bi-box"></i> 办理套餐
-                    </button>
-                    <button class="btn btn-sm btn-danger" onclick="CustomersModule.deleteConfirm(${customer.CustomerID})">
-                        <i class="bi bi-trash"></i> 删除
-                    </button>
-                    ` : '-'}
-                </td>
-            `;
-            fragment.appendChild(row);
-        });
-
-        tbody.appendChild(fragment);
-    },
-
-    getStatusText(status) {
-        const statusMap = { 1: '正常', 2: '停机', 3: '欠费', 4: '注销' };
-        return statusMap[status] || '未知';
-    },
-
-    getStatusClass(status) {
-        const classMap = { 1: 'success', 2: 'warning', 3: 'danger', 4: 'secondary' };
-        return classMap[status] || 'secondary';
-    },
-
-    updatePagination() {
-        document.getElementById('pageInfo').textContent = `第 ${this.currentPage} 页，共 ${this.totalPages} 页`;
-        document.getElementById('prevPageBtn').classList.toggle('disabled', this.currentPage === 1);
-        document.getElementById('nextPageBtn').classList.toggle('disabled', this.currentPage === this.totalPages);
-        document.getElementById('perPageSelect').value = this.perPage;
-    },
-
-    goToPage(page) {
-        if (page >= 1 && page <= this.totalPages) {
-            this.currentPage = page;
-            this.loadData();
+      // 前端搜索
+      const filteredData = computed(() => {
+        let list = tableData.value
+        if (query.keyword) {
+          const kw = query.keyword.toLowerCase()
+          list = list.filter(c =>
+            (c.Name || '').toLowerCase().includes(kw) ||
+            (c.PhoneNumber || '').includes(kw)
+          )
         }
-    },
+        if (query.status !== '') {
+          list = list.filter(c => String(c.Status) === query.status)
+        }
+        return list
+      })
 
-    showAddModal() {
-        const modal = new bootstrap.Modal(document.getElementById('addCustomerModal'));
-        modal.show();
-    },
+      function handleSearch() { query.page = 1; loadData() }
+      function handleReset() {
+        Object.assign(query, { page: 1, keyword: '', status: '' })
+        loadData()
+      }
+      function onPageChange(p) { query.page = p; loadData() }
+      function onSizeChange(s) { query.size = s; query.page = 1; loadData() }
 
-    async save() {
-        const form = document.getElementById('addCustomerForm');
-        const formData = new FormData(form);
-        
-        const customerData = {
-            Name: formData.get('name'),
-            IDCard: formData.get('idCard'),
-            PhoneNumber: formData.get('phoneNumber'),
-            Address: formData.get('address'),
-            Username: formData.get('username'),
-            Password: formData.get('password')
-        };
+      // 新增
+      function openAddDialog() {
+        isEdit.value = false
+        dialogTitle.value = '添加客户'
+        Object.assign(form, {
+          CustomerID: null, Name: '', IDCard: '', PhoneNumber: '',
+          Address: '', Status: 1, Username: '', Password: ''
+        })
+        dialogVisible.value = true
+      }
 
+      // 编辑
+      async function openEditDialog(row) {
+        isEdit.value = true
+        dialogTitle.value = '编辑客户'
         try {
-            await createCustomer(customerData);
-            showMessage('message', '客户添加成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('addCustomerModal'));
-            modal.hide();
-            form.reset();
-        } catch (error) {
-            showMessage('message', `添加客户失败: ${error.message}`, 'danger');
+          const c = await getCustomer(row.CustomerID)
+          Object.assign(form, {
+            CustomerID: c.CustomerID,
+            Name: c.Name,
+            IDCard: c.IDCard,
+            PhoneNumber: c.PhoneNumber,
+            Address: c.Address || '',
+            Status: c.Status,
+            Username: c.Username || '',
+            Password: ''
+          })
+          dialogVisible.value = true
+        } catch (e) {
+          ElementPlus.ElMessage.error('获取客户信息失败：' + e.message)
         }
-    },
+      }
 
-    async edit(id) {
+      async function submitForm() {
+        try { await formRef.value.validate() } catch { return }
+        submitLoading.value = true
         try {
-            const customer = await getCustomer(id);
-            
-            document.getElementById('editCustomerId').value = customer.CustomerID;
-            document.getElementById('editName').value = customer.Name;
-            document.getElementById('editIdCard').value = customer.IDCard;
-            document.getElementById('editPhoneNumber').value = customer.PhoneNumber;
-            document.getElementById('editAddress').value = customer.Address;
-            document.getElementById('editStatus').value = customer.Status;
-            document.getElementById('editUsername').value = customer.Username || '';
-            document.getElementById('editPassword').value = '';
-            
-            const modal = new bootstrap.Modal(document.getElementById('editCustomerModal'));
-            modal.show();
-        } catch (error) {
-            showMessage('message', `获取客户信息失败: ${error.message}`, 'danger');
-        }
-    },
-
-    async update() {
-        const form = document.getElementById('editCustomerForm');
-        const formData = new FormData(form);
-        const customerId = parseInt(formData.get('customerId'));
-        
-        const customerData = {
-            Name: formData.get('name'),
-            IDCard: formData.get('idCard'),
-            PhoneNumber: formData.get('phoneNumber'),
-            Address: formData.get('address'),
-            Status: parseInt(formData.get('status'))
-        };
-
-        const password = formData.get('password');
-        if (password) {
-            customerData.Password = password;
-        }
-
-        try {
-            await updateCustomer(customerId, customerData);
-            showMessage('message', '客户更新成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('editCustomerModal'));
-            modal.hide();
-        } catch (error) {
-            showMessage('message', `更新客户失败: ${error.message}`, 'danger');
-        }
-    },
-
-    deleteConfirm(id) {
-        if (confirm('确定要删除该客户吗？此操作不可恢复。')) {
-            this.delete(id);
-        }
-    },
-
-    async delete(id) {
-        try {
-            await deleteCustomer(id);
-            showMessage('message', '客户删除成功', 'success');
-            this.loadData();
-        } catch (error) {
-            showMessage('message', `删除客户失败: ${error.message}`, 'danger');
-        }
-    },
-
-    async showAssignPackageModal(customerId) {
-        try {
-            const response = await getPackages(1, 100);
-            const packages = response.data;
-            
-            const select = document.getElementById('packageSelect');
-            select.innerHTML = '';
-            
-            packages.forEach(pkg => {
-                const option = document.createElement('option');
-                option.value = pkg.PackageID;
-                option.textContent = `${pkg.PackageName} - ¥${pkg.MonthlyFee}/月`;
-                select.appendChild(option);
-            });
-            
-            document.getElementById('assignCustomerId').value = customerId;
-            
-            const modal = new bootstrap.Modal(document.getElementById('assignPackageModal'));
-            modal.show();
-        } catch (error) {
-            showMessage('message', `加载套餐列表失败: ${error.message}`, 'danger');
-        }
-    },
-
-    async assignPackage() {
-        const customerId = parseInt(document.getElementById('assignCustomerId').value);
-        const packageId = parseInt(document.getElementById('packageSelect').value);
-        
-        try {
-            await assignPackage(customerId, packageId);
-            showMessage('message', '套餐办理成功', 'success');
-            this.loadData();
-            const modal = bootstrap.Modal.getInstance(document.getElementById('assignPackageModal'));
-            modal.hide();
-        } catch (error) {
-            showMessage('message', `办理套餐失败: ${error.message}`, 'danger');
-        }
-    },
-
-    search() {
-        const searchText = document.getElementById('searchInput').value.toLowerCase();
-        const statusFilter = document.getElementById('statusFilter').value;
-        
-        const rows = document.querySelectorAll('#customerTableBody tr');
-        
-        rows.forEach(row => {
-            const name = row.cells[1].textContent.toLowerCase();
-            const phone = row.cells[3].textContent.toLowerCase();
-            const status = row.cells[5].querySelector('.badge').textContent;
-            
-            let matchSearch = true;
-            let matchStatus = true;
-            
-            if (searchText) {
-                matchSearch = name.includes(searchText) || phone.includes(searchText);
+          if (isEdit.value) {
+            const data = {
+              Name: form.Name, IDCard: form.IDCard,
+              PhoneNumber: form.PhoneNumber, Address: form.Address,
+              Status: form.Status
             }
-            
-            if (statusFilter) {
-                const statusMap = { '1': '正常', '2': '停机', '3': '欠费', '4': '注销' };
-                matchStatus = status === statusMap[statusFilter];
-            }
-            
-            row.style.display = (matchSearch && matchStatus) ? '' : 'none';
-        });
-    }
-};
+            if (form.Password) data.Password = form.Password
+            await updateCustomer(form.CustomerID, data)
+            ElementPlus.ElMessage.success('客户更新成功')
+          } else {
+            await createCustomer({
+              Name: form.Name, IDCard: form.IDCard,
+              PhoneNumber: form.PhoneNumber, Address: form.Address,
+              Username: form.Username, Password: form.Password
+            })
+            ElementPlus.ElMessage.success('客户添加成功')
+          }
+          dialogVisible.value = false
+          loadData()
+        } catch (e) {
+          ElementPlus.ElMessage.error((isEdit.value ? '更新' : '添加') + '失败：' + e.message)
+        } finally {
+          submitLoading.value = false
+        }
+      }
 
-Router.register('customers', () => CustomersModule.init());
+      // 删除
+      async function handleDelete(row) {
+        try {
+          await ElementPlus.ElMessageBox.confirm(
+            `确定要删除客户「${row.Name}」吗？此操作不可恢复。`, '删除确认',
+            { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' }
+          )
+        } catch { return }
+
+        try {
+          await deleteCustomer(row.CustomerID)
+          ElementPlus.ElMessage.success('删除成功')
+          loadData()
+        } catch (e) {
+          ElementPlus.ElMessage.error('删除失败：' + e.message)
+        }
+      }
+
+      // 办理套餐
+      async function openAssignPkg(row) {
+        assignForm.customerId = row.CustomerID
+        assignForm.packageId = null
+        pkgLoading.value = true
+        pkgDialogVisible.value = true
+        try {
+          const res = await getPackages(1, 100)
+          pkgList.value = res.data || []
+        } catch (e) {
+          ElementPlus.ElMessage.error('加载套餐列表失败')
+        } finally {
+          pkgLoading.value = false
+        }
+      }
+
+      async function submitAssignPkg() {
+        if (!assignForm.packageId) {
+          ElementPlus.ElMessage.warning('请选择套餐')
+          return
+        }
+        pkgLoading.value = true
+        try {
+          await assignPackage(assignForm.customerId, assignForm.packageId)
+          ElementPlus.ElMessage.success('套餐办理成功')
+          pkgDialogVisible.value = false
+          loadData()
+        } catch (e) {
+          ElementPlus.ElMessage.error('办理失败：' + e.message)
+        } finally {
+          pkgLoading.value = false
+        }
+      }
+
+      function resetForm() {
+        if (isEdit.value) {
+          form.Password = ''
+        } else {
+          formRef.value?.resetFields()
+        }
+      }
+
+      onMounted(loadData)
+
+      return {
+        canManage, loading, tableData, total, query, filteredData,
+        dialogVisible, dialogTitle, isEdit, submitLoading, formRef, form, rules,
+        pkgDialogVisible, pkgLoading, pkgList, assignForm,
+        statusText, statusType,
+        loadData, handleSearch, handleReset, onPageChange, onSizeChange,
+        openAddDialog, openEditDialog, submitForm, handleDelete,
+        openAssignPkg, submitAssignPkg, resetForm, fmtDate
+      }
+    },
+    template: `
+<div class="page-container">
+  <!-- 搜索区 -->
+  <el-card shadow="never" class="search-card">
+    <el-form :inline="true" :model="query">
+      <el-form-item label="搜索">
+        <el-input v-model="query.keyword" placeholder="姓名/手机号" clearable style="width:180px" />
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="query.status" placeholder="全部" clearable style="width:110px">
+          <el-option label="正常" value="1" />
+          <el-option label="停机" value="2" />
+          <el-option label="欠费" value="0" />
+          <el-option label="注销" value="4" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="handleSearch"><el-icon><Search /></el-icon>搜索</el-button>
+        <el-button @click="handleReset"><el-icon><Refresh /></el-icon>重置</el-button>
+      </el-form-item>
+    </el-form>
+  </el-card>
+
+  <!-- 表格区 -->
+  <el-card shadow="never" class="table-card">
+    <template #header>
+      <div class="card-header">
+        <span class="card-title">客户列表</span>
+        <el-button v-if="canManage" type="primary" @click="openAddDialog">
+          <el-icon><Plus /></el-icon>添加客户
+        </el-button>
+      </div>
+    </template>
+
+    <el-table :data="filteredData" v-loading="loading" stripe highlight-current-row
+      :header-cell-style="{ background:'#f5f7fa', color:'#303133', fontWeight:600 }"
+      empty-text="暂无客户数据" style="width:100%">
+      <el-table-column prop="CustomerID" label="ID" width="65" />
+      <el-table-column prop="Name" label="姓名" min-width="90" show-overflow-tooltip />
+      <el-table-column prop="IDCard" label="身份证号" width="170" show-overflow-tooltip />
+      <el-table-column prop="PhoneNumber" label="手机号" width="120" />
+      <el-table-column prop="Address" label="地址" min-width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.Address || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="80" align="center">
+        <template #default="{ row }">
+          <el-tag :type="statusType(row.Status)" effect="light" size="small">
+            {{ statusText(row.Status) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="当前套餐" width="120" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.CurrentPackageName || '未分配' }}</template>
+      </el-table-column>
+      <el-table-column label="注册日期" width="110">
+        <template #default="{ row }">{{ fmtDate(row.RegistrationDate) }}</template>
+      </el-table-column>
+      <el-table-column v-if="canManage" label="操作" width="220" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="openEditDialog(row)">
+            <el-icon><Edit /></el-icon>编辑
+          </el-button>
+          <el-button type="success" link size="small" @click="openAssignPkg(row)">
+            <el-icon><Box /></el-icon>套餐
+          </el-button>
+          <el-button type="danger" link size="small" @click="handleDelete(row)">
+            <el-icon><Delete /></el-icon>删除
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pagination-wrapper">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="onPageChange"
+        @size-change="onSizeChange"
+      />
+    </div>
+  </el-card>
+
+  <!-- 新增/编辑弹窗 -->
+  <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" destroy-on-close>
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form-item label="姓名" prop="Name">
+        <el-input v-model="form.Name" placeholder="请输入客户姓名" />
+      </el-form-item>
+      <el-form-item label="身份证号" prop="IDCard">
+        <el-input v-model="form.IDCard" placeholder="18位身份证号" maxlength="18" :disabled="isEdit" />
+      </el-form-item>
+      <el-form-item label="手机号" prop="PhoneNumber">
+        <el-input v-model="form.PhoneNumber" placeholder="11位手机号" maxlength="11" />
+      </el-form-item>
+      <el-form-item label="地址">
+        <el-input v-model="form.Address" type="textarea" :rows="2" placeholder="通讯地址" />
+      </el-form-item>
+      <el-form-item v-if="isEdit" label="状态">
+        <el-select v-model="form.Status" style="width:100%">
+          <el-option label="正常" :value="1" />
+          <el-option label="停机" :value="2" />
+          <el-option label="欠费" :value="0" />
+          <el-option label="注销" :value="4" />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="!isEdit" label="用户名" prop="Username">
+        <el-input v-model="form.Username" placeholder="登录用户名" />
+      </el-form-item>
+      <el-form-item :label="isEdit ? '新密码' : '密码'" prop="Password">
+        <el-input v-model="form.Password" type="password" show-password
+          :placeholder="isEdit ? '留空则不修改' : '至少6位'" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="resetForm">重置</el-button>
+      <el-button @click="dialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="submitLoading" @click="submitForm">
+        {{ isEdit ? '保存修改' : '确认添加' }}
+      </el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 办理套餐弹窗 -->
+  <el-dialog v-model="pkgDialogVisible" title="办理套餐" width="420px" destroy-on-close>
+    <el-form label-width="80px">
+      <el-form-item label="选择套餐">
+        <el-select v-model="assignForm.packageId" placeholder="请选择套餐" style="width:100%"
+          v-loading="pkgLoading">
+          <el-option v-for="p in pkgList" :key="p.PackageID" :value="p.PackageID"
+            :label="p.PackageName + ' - ¥' + p.MonthlyFee + '/月'" />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="pkgDialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="pkgLoading" @click="submitAssignPkg">确认办理</el-button>
+    </template>
+  </el-dialog>
+</div>
+    `
+  }
+
+  window.ModuleRegistry.customers = CustomersView
+})()
