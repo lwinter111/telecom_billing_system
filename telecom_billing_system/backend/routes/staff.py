@@ -1,132 +1,134 @@
-from flask import Blueprint, request, jsonify
-from db import get_db_connection
+import datetime
 
-# 创建蓝图
-bp = Blueprint('staff', __name__, url_prefix='/api/staff')
+from flask import Blueprint, request
+from werkzeug.security import generate_password_hash
 
-# 获取业务员列表
-@bp.route('/', methods=['GET'])
+from constants import ROLE_ADMIN, ROLE_LABELS, ROLE_STAFF
+from models import Role, SystemUser, db
+from utils.auth import require_roles
+from utils.response import fail, ok
+from utils.sorting import normalize_sorting_args
+
+
+bp = Blueprint("staff", __name__, url_prefix="/api/staff")
+
+
+STAFF_SORT_FIELDS = {
+    "UserID": lambda order: (order(SystemUser.UserID),),
+    "Username": lambda order: (order(SystemUser.Username), order(SystemUser.UserID)),
+    "RealName": lambda order: (order(SystemUser.RealName), order(SystemUser.UserID)),
+    "Status": lambda order: (order(SystemUser.Status), order(SystemUser.UserID)),
+    "CreateDate": lambda order: (order(SystemUser.CreateDate), order(SystemUser.UserID)),
+}
+
+
+@bp.route("/", methods=["GET"])
+@require_roles(ROLE_ADMIN)
 def get_staff():
-    try:
-        # 获取分页参数
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 10, type=int)
-        offset = (page - 1) * per_page
-        
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        # 获取分页数据
-        cursor.execute("SELECT u.*, r.RoleName FROM SystemUsers u JOIN Roles r ON u.RoleID = r.RoleID WHERE r.RoleName = '业务员' ORDER BY u.UserID ASC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", (offset, per_page))
-        
-        columns = [column[0] for column in cursor.description]
-        staff = [dict(zip(columns, row)) for row in cursor.fetchall()]
-        
-        # 获取总记录数
-        cursor.execute("SELECT COUNT(*) FROM SystemUsers u JOIN Roles r ON u.RoleID = r.RoleID WHERE r.RoleName = '业务员'")
-        total = cursor.fetchone()[0]
-        total_pages = (total + per_page - 1) // per_page
-        
-        conn.close()
-        return jsonify({
-            "data": staff,
-            "page": page,
-            "per_page": per_page,
-            "total": total,
-            "total_pages": total_pages
-        }), 200
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    page = request.args.get("page", 1, type=int)
+    per_page = request.args.get("per_page", 10, type=int)
+    offset = (page - 1) * per_page
+    sort_by, _, direction = normalize_sorting_args(
+        request.args.get("sort_by"),
+        request.args.get("sort_order"),
+        STAFF_SORT_FIELDS,
+        default_field="UserID",
+        default_order="asc",
+    )
 
-# 获取单个业务员
-@bp.route('/<int:id>', methods=['GET'])
-def get_staff_member(id):
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT u.*, r.RoleName FROM SystemUsers u JOIN Roles r ON u.RoleID = r.RoleID WHERE u.UserID = ? AND r.RoleName = '业务员'", (id,))
-        
-        columns = [column[0] for column in cursor.description]
-        staff_member = dict(zip(columns, cursor.fetchone()))
-        conn.close()
-        return jsonify(staff_member), 200
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    base_query = (
+        db.session.query(SystemUser, Role.RoleName)
+        .join(Role, SystemUser.RoleID == Role.RoleID)
+        .filter(SystemUser.RoleID == ROLE_STAFF)
+    )
+    records = base_query.order_by(*STAFF_SORT_FIELDS[sort_by](direction)).offset(offset).limit(per_page).all()
+    total = base_query.count()
+    total_pages = (total + per_page - 1) // per_page
 
-# 创建业务员
-@bp.route('/', methods=['POST'])
+    data = [
+        {
+            "UserID": user.UserID,
+            "Username": user.Username,
+            "RealName": user.RealName,
+            "RoleID": user.RoleID,
+            "RoleName": ROLE_LABELS.get(user.RoleID, role_name),
+            "Status": user.Status,
+            "CreateDate": user.CreateDate.strftime("%Y-%m-%d %H:%M:%S") if user.CreateDate else None,
+        }
+        for user, role_name in records
+    ]
+    return ok(data, total=total, page=page, per_page=per_page, total_pages=total_pages)
+
+
+@bp.route("/<int:user_id>", methods=["GET"])
+@require_roles(ROLE_ADMIN)
+def get_staff_member(user_id: int):
+    record = (
+        db.session.query(SystemUser, Role.RoleName)
+        .join(Role, SystemUser.RoleID == Role.RoleID)
+        .filter(SystemUser.UserID == user_id, SystemUser.RoleID == ROLE_STAFF)
+        .first()
+    )
+    if not record:
+        return fail("业务员不存在", status=404, code=404)
+    user, role_name = record
+    return ok(
+        {
+            "UserID": user.UserID,
+            "Username": user.Username,
+            "RealName": user.RealName,
+            "RoleID": user.RoleID,
+            "RoleName": ROLE_LABELS.get(user.RoleID, role_name),
+            "Status": user.Status,
+            "CreateDate": user.CreateDate.strftime("%Y-%m-%d %H:%M:%S") if user.CreateDate else None,
+        }
+    )
+
+
+@bp.route("/", methods=["POST"])
+@require_roles(ROLE_ADMIN)
 def create_staff():
-    try:
-        data = request.get_json()
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        # 获取业务员角色ID
-        cursor.execute("SELECT RoleID FROM Roles WHERE RoleName = '业务员'")
-        role_id = cursor.fetchone()[0]
-        
-        # 创建业务员用户
-        cursor.execute("INSERT INTO SystemUsers (Username, Password, RoleID, RealName, Status, CreateDate) VALUES (?, ?, ?, ?, 1, GETDATE())", (data['Username'], data['Password'], role_id, data['RealName']))
-        
-        conn.commit()
-        conn.close()
-        return jsonify({"message": "业务员创建成功"}), 201
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    data = request.get_json(silent=True) or {}
+    role = Role.query.filter_by(RoleID=ROLE_STAFF).first()
+    if not role:
+        return fail("缺少业务员角色配置", status=500, code=500)
 
-# 更新业务员
-@bp.route('/<int:id>', methods=['PUT'])
-def update_staff(id):
-    try:
-        data = request.get_json()
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        # 检查业务员是否存在
-        cursor.execute("SELECT 1 FROM SystemUsers u JOIN Roles r ON u.RoleID = r.RoleID WHERE u.UserID = ? AND r.RoleName = '业务员'", (id,))
-        if not cursor.fetchone():
-            conn.close()
-            return jsonify({"error": "业务员不存在"}), 404
-        
-        # 更新业务员信息
-        cursor.execute("""
-            UPDATE SystemUsers
-            SET Username = ?, RealName = ?, Status = ?
-            WHERE UserID = ?
-        """, (data['Username'], data['RealName'], data['Status'], id))
-        
-        # 如果提供了新密码，则更新密码
-        if 'Password' in data and data['Password']:
-            cursor.execute("""
-                UPDATE SystemUsers
-                SET Password = ?
-                WHERE UserID = ?
-            """, (data['Password'], id))
-        
-        conn.commit()
-        conn.close()
-        return jsonify({"message": "业务员更新成功"}), 200
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    user = SystemUser(
+        Username=data.get("Username"),
+        Password=generate_password_hash(data.get("Password", "")),
+        RoleID=ROLE_STAFF,
+        RealName=data.get("RealName"),
+        Status=1,
+        CreateDate=datetime.datetime.now(),
+    )
+    db.session.add(user)
+    db.session.commit()
+    return ok(message="业务员创建成功", status=201)
 
-# 删除业务员
-@bp.route('/<int:id>', methods=['DELETE'])
-def delete_staff(id):
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        
-        # 检查业务员是否存在
-        cursor.execute("SELECT 1 FROM SystemUsers u JOIN Roles r ON u.RoleID = r.RoleID WHERE u.UserID = ? AND r.RoleName = '业务员'", (id,))
-        if not cursor.fetchone():
-            conn.close()
-            return jsonify({"error": "业务员不存在"}), 404
-        
-        # 删除业务员
-        cursor.execute("DELETE FROM SystemUsers WHERE UserID = ?", (id,))
-        
-        conn.commit()
-        conn.close()
-        return jsonify({"message": "业务员删除成功"}), 200
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+
+@bp.route("/<int:user_id>", methods=["PUT"])
+@require_roles(ROLE_ADMIN)
+def update_staff(user_id: int):
+    user = SystemUser.query.filter_by(UserID=user_id, RoleID=ROLE_STAFF).first()
+    if not user:
+        return fail("业务员不存在", status=404, code=404)
+
+    data = request.get_json(silent=True) or {}
+    user.Username = data.get("Username")
+    user.RealName = data.get("RealName")
+    user.Status = data.get("Status", user.Status)
+    if data.get("Password"):
+        user.Password = generate_password_hash(data["Password"])
+    db.session.commit()
+    return ok(message="业务员更新成功")
+
+
+@bp.route("/<int:user_id>", methods=["DELETE"])
+@require_roles(ROLE_ADMIN)
+def delete_staff(user_id: int):
+    user = SystemUser.query.filter_by(UserID=user_id, RoleID=ROLE_STAFF).first()
+    if not user:
+        return fail("业务员不存在", status=404, code=404)
+    db.session.delete(user)
+    db.session.commit()
+    return ok(message="业务员删除成功")

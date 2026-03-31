@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+backend/.env
+backend/error_log.txt
+backend/schema_output.json
+backend/pytest_results.txt
+backend/telecom_billing_backup.db
+backend/.pytest_cache/
+frontend_vue/node_modules/
+frontend_vue/dist/
+frontend_vue/.env.local
+frontend_vue/.env.*.local

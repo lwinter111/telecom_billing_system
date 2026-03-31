@@ -1,0 +1,74 @@
+:root {
+  --color-primary: #204f7d;
+  --color-primary-light: #e5eef6;
+  --color-primary-dark: #163754;
+  --color-accent: #b5762b;
+  --color-accent-soft: #f5ead8;
+  --color-success: #217a52;
+  --color-success-light: #e8f4ee;
+  --color-warning: #bf7a20;
+  --color-warning-light: #fbf0df;
+  --color-danger: #b24d3e;
+  --color-danger-light: #f9ece8;
+  --color-info: #65717f;
+  --color-info-light: #eef1f4;
+
+  --color-text-primary: #1f2933;
+  --color-text-regular: #4d5a68;
+  --color-text-secondary: #7a8694;
+  --color-text-placeholder: #b0b8c0;
+
+  --color-bg-page: #efe8dd;
+  --color-bg-card: rgba(255, 251, 246, 0.9);
+  --color-bg-card-strong: #fffdfa;
+  --color-bg-sidebar: #11283d;
+  --color-bg-sidebar-soft: #173754;
+  --color-border: rgba(86, 68, 43, 0.12);
+  --color-border-strong: rgba(62, 46, 25, 0.18);
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 40px;
+
+  --font-title: 18px;
+  --font-body: 14px;
+  --font-caption: 12px;
+  --font-family:
+    'Aptos', 'Segoe UI Variable Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', sans-serif;
+  --font-heading: 'Georgia', 'Times New Roman', 'Songti SC', serif;
+
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
+
+  --shadow-sm: 0 8px 18px rgba(37, 27, 17, 0.05);
+  --shadow-md: 0 18px 40px rgba(37, 27, 17, 0.08);
+  --shadow-lg: 0 28px 70px rgba(37, 27, 17, 0.12);
+
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 76px;
+  --header-height: 72px;
+
+  --el-color-primary: #204f7d;
+  --el-color-primary-light-3: #4b7299;
+  --el-color-primary-light-5: #7b97b6;
+  --el-color-primary-light-7: #abc0d2;
+  --el-color-primary-light-8: #cad7e4;
+  --el-color-primary-light-9: #e5eef6;
+  --el-color-primary-dark-2: #163754;
+  --el-color-success: #217a52;
+  --el-color-warning: #bf7a20;
+  --el-color-danger: #b24d3e;
+  --el-color-info: #65717f;
+  --el-font-size-base: 14px;
+  --el-border-radius-base: 12px;
+  --el-bg-color-page: #efe8dd;
+  --el-text-color-primary: #1f2933;
+  --el-text-color-regular: #4d5a68;
+  --el-border-color: rgba(86, 68, 43, 0.12);
+}
